@@ -1,0 +1,475 @@
+{
+  "entities": {
+    "Student": {
+      "title": "Student",
+      "description": "Registered Ethiopian university student profile and department subscription state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentCode": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "university": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "college": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "graduationYear": { "type": "integer" },
+        "subscriptionStatus": { "type": "string", "enum": ["none", "pending", "active", "rejected", "suspended"] },
+        "subscribedDepartmentId": { "type": "string", "maxLength": 64 },
+        "subscribedDepartmentName": { "type": "string", "maxLength": 120 },
+        "subscriptionActivatedAt": { "type": "string", "format": "date-time" },
+        "studyStreak": { "type": "integer" },
+        "dailyGoalQuestions": { "type": "integer" },
+        "bookmarkedQuestionIds": { "type": "array" },
+        "weakQuestionIds": { "type": "array" },
+        "leaderboardOptIn": { "type": "boolean" },
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "studentCode",
+        "fullName",
+        "email",
+        "phone",
+        "university",
+        "college",
+        "departmentId",
+        "departmentName",
+        "graduationYear",
+        "subscriptionStatus",
+        "studyStreak",
+        "dailyGoalQuestions",
+        "bookmarkedQuestionIds",
+        "weakQuestionIds",
+        "leaderboardOptIn",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized platform administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "createdAt"]
+    },
+    "PaymentConfig": {
+      "title": "PaymentConfig",
+      "description": "Administrator-managed official payment details and subscription price.",
+      "type": "object",
+      "properties": {
+        "accountHolder": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "bankName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "bankAccountNumber": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "telebirrNumber": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "cbeBirrNumber": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "subscriptionFeeEtb": { "type": "number" },
+        "adminEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "instructions": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "accountHolder",
+        "bankName",
+        "bankAccountNumber",
+        "telebirrNumber",
+        "subscriptionFeeEtb",
+        "adminEmail",
+        "updatedAt"
+      ]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Supported Ethiopian university academic department.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "faculty": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "coreCourses": { "type": "array" },
+        "passThreshold": { "type": "integer" },
+        "examDurationMinutes": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "faculty", "code", "description", "coreCourses", "passThreshold", "examDurationMinutes", "isActive", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Student 300 ETB department subscription payment submission.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentCode": { "type": "string", "maxLength": 32 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "studentEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "amountEtb": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Telebirr", "CBE Birr", "Commercial Bank of Ethiopia", "Other Local Gateway"] },
+        "transactionReference": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "refKey": { "type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "payerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "receiptFileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "receiptUrl": { "type": "string", "minLength": 12, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 160 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "studentName",
+        "studentEmail",
+        "departmentId",
+        "departmentName",
+        "amountEtb",
+        "paymentMethod",
+        "transactionReference",
+        "refKey",
+        "payerName",
+        "receiptFileName",
+        "receiptUrl",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentRef": {
+      "title": "PaymentRef",
+      "description": "Uniqueness index preventing duplicate transaction references.",
+      "type": "object",
+      "properties": {
+        "refKey": { "type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paymentId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refKey", "paymentId", "studentId", "createdAt"]
+    },
+    "DepartmentChangeRequest": {
+      "title": "DepartmentChangeRequest",
+      "description": "Student request to switch subscribed department (requires admin review and new 300 ETB payment).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentEmail": { "type": "string", "maxLength": 160 },
+        "currentDepartmentId": { "type": "string", "maxLength": 64 },
+        "currentDepartmentName": { "type": "string", "maxLength": 120 },
+        "requestedDepartmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestedDepartmentName": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 160 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "studentName",
+        "studentEmail",
+        "currentDepartmentId",
+        "requestedDepartmentId",
+        "requestedDepartmentName",
+        "reason",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudyMaterial": {
+      "title": "StudyMaterial",
+      "description": "Department-restricted study notes, past papers, PDFs, and concept guides.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "sourceType": { "type": "string", "enum": ["Official Previous Exam", "University Material", "Original Practice Material", "AI-Generated Model Material"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "contentBody": { "type": "string", "maxLength": 12000 },
+        "keyConcepts": { "type": "array" },
+        "fileUrl": { "type": "string", "maxLength": 500 },
+        "year": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "departmentId", "departmentName", "subject", "category", "sourceType", "title", "description", "contentBody", "keyConcepts", "createdAt", "updatedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Department-restricted multiple-choice exit exam question with explanations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "topic": { "type": "string", "maxLength": 140 },
+        "difficulty": { "type": "string", "enum": ["Foundation", "Intermediate", "Exit Exam Standard", "Challenging"] },
+        "sourceType": { "type": "string", "enum": ["Official Previous Exam", "University Material", "Original Practice Material", "AI-Generated Model Question"] },
+        "examYear": { "type": "integer" },
+        "questionText": { "type": "string", "minLength": 8, "maxLength": 2000 },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "integer" },
+        "explanation": { "type": "string", "minLength": 10, "maxLength": 2500 },
+        "distractorRationales": { "type": "array" },
+        "relatedConcepts": { "type": "array" },
+        "materialReference": { "type": "string", "maxLength": 200 },
+        "isDemoSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "departmentId",
+        "departmentName",
+        "subject",
+        "difficulty",
+        "sourceType",
+        "questionText",
+        "options",
+        "relatedConcepts",
+        "isDemoSample",
+        "createdAt"
+      ]
+    },
+    "QuestionKey": {
+      "title": "QuestionKey",
+      "description": "Server/admin-only answer key, explanation, and distractor rationales for paid questions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "correctIndex": { "type": "integer" },
+        "explanation": { "type": "string", "minLength": 10, "maxLength": 2500 },
+        "distractorRationales": { "type": "array" },
+        "materialReference": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "departmentId", "correctIndex", "explanation", "distractorRationales", "createdAt"]
+    },
+    "MockExam": {
+      "title": "MockExam",
+      "description": "Department-restricted timed mock examination configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "subject": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 600 },
+        "difficulty": { "type": "string", "enum": ["Mixed", "Foundation", "Intermediate", "Exit Exam Standard", "Challenging"] },
+        "questionCount": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "passThresholdPercent": { "type": "integer" },
+        "isWeeklyMock": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "departmentId", "departmentName", "title", "subject", "difficulty", "questionCount", "durationMinutes", "passThresholdPercent", "isWeeklyMock", "createdAt"]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Student examination attempt, answers, score, and time spent.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "examTitle": { "type": "string", "maxLength": 180 },
+        "subject": { "type": "string", "maxLength": 140 },
+        "mode": { "type": "string", "enum": ["Timed Mock", "Practice Mode", "Daily Question"] },
+        "totalQuestions": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "incorrectCount": { "type": "integer" },
+        "unansweredCount": { "type": "integer" },
+        "scorePercent": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "passThreshold": { "type": "integer" },
+        "timeSpentSeconds": { "type": "integer" },
+        "questionIds": { "type": "array" },
+        "selectedAnswers": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "departmentId",
+        "departmentName",
+        "examTitle",
+        "mode",
+        "totalQuestions",
+        "correctCount",
+        "incorrectCount",
+        "unansweredCount",
+        "scorePercent",
+        "passed",
+        "passThreshold",
+        "timeSpentSeconds",
+        "questionIds",
+        "selectedAnswers",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Privacy-controlled student performance entry for department leaderboard.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "university": { "type": "string", "maxLength": 120 },
+        "departmentId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "bestScorePercent": { "type": "number" },
+        "averageScorePercent": { "type": "number" },
+        "examsCompleted": { "type": "integer" },
+        "optIn": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "departmentId", "bestScorePercent", "averageScorePercent", "examsCompleted", "optIn", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification for student or administrator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 800 },
+        "type": { "type": "string", "enum": ["registration", "payment", "subscription", "material", "exam", "support", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "title", "message", "type", "read", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Platform-wide or department-specific announcement published by administrator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "departmentId", "createdBy", "createdAt"]
+    },
+    "SupportRequest": {
+      "title": "SupportRequest",
+      "description": "Student support inquiry or feedback submitted to administrator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "departmentName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "in_review", "resolved"] },
+        "adminReply": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "subject", "message", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/students/{uid}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Private student account profiles, academic department enrollment, and subscription status."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator role registry."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/PaymentConfig" },
+      "description": "Official payment account settings managed by administrator."
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Catalog of supported Ethiopian university departments."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "300 ETB subscription payment submissions and manual verification history."
+    },
+    "/paymentRefs/{refKey}": {
+      "schema": { "$ref": "#/entities/PaymentRef" },
+      "description": "Unique transaction reference registry to prevent duplicate submissions."
+    },
+    "/departmentChangeRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/DepartmentChangeRequest" },
+      "description": "Student requests to change their academic department."
+    },
+    "/studyMaterials/{materialId}": {
+      "schema": { "$ref": "#/entities/StudyMaterial" },
+      "description": "Department-restricted study notes, PDFs, previous papers, and concept summaries."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Department-restricted multiple-choice exit exam questions (paid questions omit answer keys)."
+    },
+    "/questionKeys/{questionId}": {
+      "schema": { "$ref": "#/entities/QuestionKey" },
+      "description": "Admin and server-only answer keys and explanations for paid questions."
+    },
+    "/mockExams/{examId}": {
+      "schema": { "$ref": "#/entities/MockExam" },
+      "description": "Department-restricted timed mock examinations."
+    },
+    "/examAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Student examination results and attempt history."
+    },
+    "/leaderboard/{uid}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Opt-in anonymized/public department performance rankings."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app notifications for students and administrator."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Official administrator announcements."
+    },
+    "/supportRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/SupportRequest" },
+      "description": "Student support requests and feedback messages."
+    }
+  }
+}

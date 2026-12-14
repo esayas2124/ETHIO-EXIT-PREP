@@ -1,0 +1,78 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidSegment(seg) {
+      return seg is string &&
+        seg.size() >= 1 &&
+        seg.size() <= 128 &&
+        seg.matches('^[a-zA-Z0-9_\\.\\-]+$') &&
+        !seg.matches('.*\\.\\..*');
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() in ['serekebirhan19@gmail.com', 'esayashailu1221@gmail.com'];
+    }
+
+    function isActiveSubscriberFor(departmentId) {
+      return isSignedIn() &&
+        isValidSegment(departmentId) &&
+        firestore.exists(/databases/(default)/documents/students/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/students/$(request.auth.uid)).data.subscriptionStatus == 'active' &&
+        firestore.get(/databases/(default)/documents/students/$(request.auth.uid)).data.subscribedDepartmentId == departmentId;
+    }
+
+    function isNotSuspendedStudent(uid) {
+      return !firestore.exists(/databases/(default)/documents/students/$(uid)) ||
+        firestore.get(/databases/(default)/documents/students/$(uid)).data.subscriptionStatus != 'suspended';
+    }
+
+    // Department study materials and PDF documents
+    // Only verified administrators can upload/list/delete; only active subscribers of that department or admins can download individual files.
+    match /materials/{departmentId}/{fileName} {
+      allow get: if isValidSegment(departmentId) &&
+        isValidSegment(fileName) &&
+        (isAdmin() || isActiveSubscriberFor(departmentId));
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        isValidSegment(departmentId) &&
+        isValidSegment(fileName) &&
+        request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 15 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+      allow delete: if isAdmin();
+    }
+
+    // Student payment receipts
+    // Private to the uploading student owner and verified administrators; receipts cannot be deleted by students for auditability.
+    match /receipts/{uid}/{fileName} {
+      allow get: if isValidSegment(uid) &&
+        isValidSegment(fileName) &&
+        (isAdmin() || (isSignedIn() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create, update: if isSignedIn() &&
+        isValidSegment(uid) &&
+        isValidSegment(fileName) &&
+        request.auth.uid == uid &&
+        isNotSuspendedStudent(uid) &&
+        request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(png|jpeg|webp)|application/pdf');
+      allow delete: if isAdmin();
+    }
+  }
+}

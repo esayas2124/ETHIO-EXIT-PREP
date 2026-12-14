@@ -1,0 +1,883 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Security Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAuthorizedAdminEmail(email) {
+      return email is string &&
+        email.lower() in [
+          'serekebirhan19@gmail.com',
+          'esayashailu1221@gmail.com'
+        ];
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        isAuthorizedAdminEmail(request.auth.token.email);
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() &&
+        request.auth.uid == uid;
+    }
+
+    function isActiveSubscriberFor(deptId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/students/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/students/$(request.auth.uid)).data.subscriptionStatus == 'active' &&
+        get(/databases/$(database)/documents/students/$(request.auth.uid)).data.subscribedDepartmentId == deptId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] is timestamp;
+    }
+
+    function isValidReceiptPath(url, studentId) {
+      return url is string &&
+        url.size() >= 12 &&
+        url.size() <= 500 &&
+        !url.matches('.*\\.\\..*') &&
+        (
+          url.matches('^storage:receipts/' + studentId + '/[a-zA-Z0-9_\\.\\-]+$') ||
+          url.matches('^/api/files/receipts/' + studentId + '_[a-zA-Z0-9_\\.\\-]+$')
+        );
+    }
+
+    function isValidMaterialFileUrl(data) {
+      return !('fileUrl' in data) ||
+        data.fileUrl == null ||
+        (
+          data.fileUrl is string &&
+          data.fileUrl.size() >= 10 &&
+          data.fileUrl.size() <= 500 &&
+          !data.fileUrl.matches('.*\\.\\..*') &&
+          (
+            data.fileUrl.matches('^storage:materials/[a-zA-Z0-9_\\-]+/[a-zA-Z0-9_\\.\\-]+$') ||
+            data.fileUrl.matches('^/api/files/materials/[a-zA-Z0-9_\\.\\-]+$')
+          )
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+        'uid', 'studentCode', 'fullName', 'email', 'phone', 'university',
+        'college', 'departmentId', 'departmentName', 'graduationYear',
+        'subscriptionStatus', 'studyStreak', 'dailyGoalQuestions',
+        'bookmarkedQuestionIds', 'weakQuestionIds', 'leaderboardOptIn',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'studentCode', 'fullName', 'email', 'phone', 'university',
+        'college', 'departmentId', 'departmentName', 'graduationYear',
+        'subscriptionStatus', 'subscribedDepartmentId', 'subscribedDepartmentName',
+        'subscriptionActivatedAt', 'studyStreak', 'dailyGoalQuestions',
+        'bookmarkedQuestionIds', 'weakQuestionIds', 'leaderboardOptIn',
+        'emailVerified', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      isValidString(data.studentCode, 6, 32) &&
+      isValidString(data.fullName, 2, 120) &&
+      isValidString(data.email, 5, 160) &&
+      isValidString(data.phone, 7, 30) &&
+      isValidString(data.university, 2, 140) &&
+      isValidString(data.college, 2, 140) &&
+      isValidId(data.departmentId) &&
+      isValidString(data.departmentName, 2, 120) &&
+      data.graduationYear is int &&
+      data.graduationYear >= 2020 &&
+      data.graduationYear <= 2035 &&
+      data.subscriptionStatus in ['none', 'pending', 'active', 'rejected', 'suspended'] &&
+      isOptionalString(data, 'subscribedDepartmentId', 64) &&
+      isOptionalString(data, 'subscribedDepartmentName', 120) &&
+      isOptionalTimestamp(data, 'subscriptionActivatedAt') &&
+      data.studyStreak is int &&
+      data.studyStreak >= 0 &&
+      data.studyStreak <= 5000 &&
+      data.dailyGoalQuestions is int &&
+      data.dailyGoalQuestions >= 5 &&
+      data.dailyGoalQuestions <= 200 &&
+      data.bookmarkedQuestionIds is list &&
+      data.bookmarkedQuestionIds.size() <= 200 &&
+      (data.bookmarkedQuestionIds.size() == 0 || data.bookmarkedQuestionIds[0] is string) &&
+      data.weakQuestionIds is list &&
+      data.weakQuestionIds.size() <= 200 &&
+      (data.weakQuestionIds.size() == 0 || data.weakQuestionIds[0] is string) &&
+      data.leaderboardOptIn is bool &&
+      (!('emailVerified' in data) || data.emailVerified is bool) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentConfig(data) {
+      return data.keys().hasAll([
+        'accountHolder', 'bankName', 'bankAccountNumber', 'telebirrNumber',
+        'subscriptionFeeEtb', 'adminEmail', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'accountHolder', 'bankName', 'bankAccountNumber', 'telebirrNumber',
+        'cbeBirrNumber', 'subscriptionFeeEtb', 'adminEmail', 'instructions', 'updatedAt'
+      ]) &&
+      isValidString(data.accountHolder, 2, 120) &&
+      isValidString(data.bankName, 2, 140) &&
+      isValidString(data.bankAccountNumber, 4, 64) &&
+      isValidString(data.telebirrNumber, 4, 32) &&
+      isOptionalString(data, 'cbeBirrNumber', 32) &&
+      data.subscriptionFeeEtb is number &&
+      data.subscriptionFeeEtb == 300 &&
+      isValidString(data.adminEmail, 5, 160) &&
+      isOptionalString(data, 'instructions', 1000) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll([
+        'id', 'name', 'faculty', 'code', 'description', 'coreCourses',
+        'passThreshold', 'examDurationMinutes', 'isActive', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'name', 'faculty', 'code', 'description', 'coreCourses',
+        'passThreshold', 'examDurationMinutes', 'isActive', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidString(data.name, 2, 120) &&
+      isValidString(data.faculty, 2, 120) &&
+      isValidString(data.code, 2, 20) &&
+      isValidString(data.description, 10, 600) &&
+      data.coreCourses is list &&
+      data.coreCourses.size() >= 1 &&
+      data.coreCourses.size() <= 20 &&
+      data.coreCourses[0] is string &&
+      data.passThreshold is int &&
+      data.passThreshold >= 40 &&
+      data.passThreshold <= 90 &&
+      data.examDurationMinutes is int &&
+      data.examDurationMinutes >= 15 &&
+      data.examDurationMinutes <= 240 &&
+      data.isActive is bool &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+        'id', 'studentId', 'studentName', 'studentEmail', 'departmentId',
+        'departmentName', 'amountEtb', 'paymentMethod', 'transactionReference',
+        'refKey', 'payerName', 'receiptFileName', 'receiptUrl',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'studentId', 'studentCode', 'studentName', 'studentEmail',
+        'departmentId', 'departmentName', 'amountEtb', 'paymentMethod',
+        'transactionReference', 'refKey', 'payerName', 'receiptFileName',
+        'receiptUrl', 'status', 'adminNote', 'reviewedBy', 'reviewedByUid',
+        'reviewedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.studentId) &&
+      isOptionalString(data, 'studentCode', 32) &&
+      isValidString(data.studentName, 2, 120) &&
+      isValidString(data.studentEmail, 5, 160) &&
+      isValidId(data.departmentId) &&
+      isValidString(data.departmentName, 2, 120) &&
+      data.amountEtb is number &&
+      data.amountEtb == 300 &&
+      data.paymentMethod in [
+        'Telebirr', 'CBE Birr', 'Commercial Bank of Ethiopia', 'Other Local Gateway'
+      ] &&
+      isValidString(data.transactionReference, 4, 80) &&
+      isValidId(data.refKey) &&
+      isValidString(data.payerName, 2, 120) &&
+      isValidString(data.receiptFileName, 1, 200) &&
+      isValidReceiptPath(data.receiptUrl, data.studentId) &&
+      data.status in ['pending', 'approved', 'rejected'] &&
+      isOptionalString(data, 'adminNote', 500) &&
+      isOptionalString(data, 'reviewedBy', 160) &&
+      isOptionalString(data, 'reviewedByUid', 128) &&
+      isOptionalTimestamp(data, 'reviewedAt') &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRef(data) {
+      return data.keys().hasAll([
+        'refKey', 'paymentId', 'studentId', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'refKey', 'paymentId', 'studentId', 'createdAt'
+      ]) &&
+      isValidId(data.refKey) &&
+      isValidId(data.paymentId) &&
+      isValidId(data.studentId) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidDeptChangeRequest(data) {
+      return data.keys().hasAll([
+        'id', 'studentId', 'studentName', 'studentEmail', 'currentDepartmentId',
+        'requestedDepartmentId', 'requestedDepartmentName', 'reason',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'studentId', 'studentName', 'studentEmail', 'currentDepartmentId',
+        'currentDepartmentName', 'requestedDepartmentId', 'requestedDepartmentName',
+        'reason', 'status', 'adminNote', 'reviewedBy', 'reviewedByUid', 'reviewedAt',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.studentId) &&
+      isValidString(data.studentName, 2, 120) &&
+      isValidString(data.studentEmail, 5, 160) &&
+      isValidId(data.currentDepartmentId) &&
+      isOptionalString(data, 'currentDepartmentName', 120) &&
+      isValidId(data.requestedDepartmentId) &&
+      data.requestedDepartmentId != data.currentDepartmentId &&
+      isValidString(data.requestedDepartmentName, 2, 120) &&
+      isValidString(data.reason, 10, 600) &&
+      data.status in ['pending', 'approved', 'rejected'] &&
+      isOptionalString(data, 'adminNote', 500) &&
+      isOptionalString(data, 'reviewedBy', 160) &&
+      isOptionalString(data, 'reviewedByUid', 128) &&
+      isOptionalTimestamp(data, 'reviewedAt') &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStudyMaterial(data) {
+      return data.keys().hasAll([
+        'id', 'departmentId', 'departmentName', 'subject', 'category',
+        'sourceType', 'title', 'description', 'contentBody', 'keyConcepts',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'departmentId', 'departmentName', 'subject', 'category',
+        'sourceType', 'title', 'description', 'contentBody', 'keyConcepts',
+        'fileUrl', 'year', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.departmentId) &&
+      isValidString(data.departmentName, 2, 120) &&
+      isValidString(data.subject, 2, 140) &&
+      isValidString(data.category, 2, 80) &&
+      data.sourceType in [
+        'Official Previous Exam', 'University Material',
+        'Original Practice Material', 'AI-Generated Model Material'
+      ] &&
+      isValidString(data.title, 3, 200) &&
+      isValidString(data.description, 5, 1000) &&
+      isValidString(data.contentBody, 10, 12000) &&
+      data.keyConcepts is list &&
+      data.keyConcepts.size() <= 30 &&
+      (data.keyConcepts.size() == 0 || data.keyConcepts[0] is string) &&
+      isValidMaterialFileUrl(data) &&
+      (!('year' in data) || data.year == null ||
+        (data.year is int && data.year >= 2000 && data.year <= 2035)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll([
+        'id', 'departmentId', 'departmentName', 'subject', 'difficulty',
+        'sourceType', 'questionText', 'options', 'relatedConcepts',
+        'isDemoSample', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'departmentId', 'departmentName', 'subject', 'topic', 'difficulty',
+        'sourceType', 'examYear', 'questionText', 'options', 'correctIndex',
+        'explanation', 'distractorRationales', 'relatedConcepts',
+        'materialReference', 'isDemoSample', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.departmentId) &&
+      isValidString(data.departmentName, 2, 120) &&
+      isValidString(data.subject, 2, 140) &&
+      isOptionalString(data, 'topic', 140) &&
+      data.difficulty in [
+        'Foundation', 'Intermediate', 'Exit Exam Standard', 'Challenging'
+      ] &&
+      data.sourceType in [
+        'Official Previous Exam', 'University Material',
+        'Original Practice Material', 'AI-Generated Model Question'
+      ] &&
+      (!('examYear' in data) || data.examYear == null ||
+        (data.examYear is int && data.examYear >= 2000 && data.examYear <= 2035)) &&
+      isValidString(data.questionText, 8, 2000) &&
+      data.options is list &&
+      data.options.size() >= 4 &&
+      data.options.size() <= 5 &&
+      data.options[0] is string &&
+      data.relatedConcepts is list &&
+      data.relatedConcepts.size() <= 15 &&
+      (data.relatedConcepts.size() == 0 || data.relatedConcepts[0] is string) &&
+      isOptionalString(data, 'materialReference', 200) &&
+      data.isDemoSample is bool &&
+      (
+        (data.isDemoSample == true &&
+          'correctIndex' in data &&
+          data.correctIndex is int &&
+          data.correctIndex >= 0 &&
+          data.correctIndex < data.options.size() &&
+          'explanation' in data &&
+          isValidString(data.explanation, 10, 2500) &&
+          (!('distractorRationales' in data) ||
+            (data.distractorRationales is list &&
+             data.distractorRationales.size() <= 5))
+        ) ||
+        (data.isDemoSample == false &&
+          (!('correctIndex' in data) || data.correctIndex == null) &&
+          (!('explanation' in data) || data.explanation == null) &&
+          (!('distractorRationales' in data) || data.distractorRationales == null)
+        )
+      ) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidQuestionKey(data) {
+      return data.keys().hasAll([
+        'id', 'departmentId', 'correctIndex', 'explanation',
+        'distractorRationales', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'departmentId', 'correctIndex', 'explanation',
+        'distractorRationales', 'materialReference', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.departmentId) &&
+      data.correctIndex is int &&
+      data.correctIndex >= 0 &&
+      data.correctIndex <= 4 &&
+      isValidString(data.explanation, 10, 2500) &&
+      data.distractorRationales is list &&
+      data.distractorRationales.size() <= 5 &&
+      (data.distractorRationales.size() == 0 || data.distractorRationales[0] is string) &&
+      isOptionalString(data, 'materialReference', 200) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidMockExam(data) {
+      return data.keys().hasAll([
+        'id', 'departmentId', 'departmentName', 'title', 'subject', 'difficulty',
+        'questionCount', 'durationMinutes', 'passThresholdPercent', 'isWeeklyMock', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'departmentId', 'departmentName', 'title', 'subject', 'description',
+        'difficulty', 'questionCount', 'durationMinutes', 'passThresholdPercent',
+        'isWeeklyMock', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.departmentId) &&
+      isValidString(data.departmentName, 2, 120) &&
+      isValidString(data.title, 3, 180) &&
+      isValidString(data.subject, 2, 140) &&
+      isOptionalString(data, 'description', 600) &&
+      data.difficulty in [
+        'Mixed', 'Foundation', 'Intermediate', 'Exit Exam Standard', 'Challenging'
+      ] &&
+      data.questionCount is int &&
+      data.questionCount >= 1 &&
+      data.questionCount <= 200 &&
+      data.durationMinutes is int &&
+      data.durationMinutes >= 5 &&
+      data.durationMinutes <= 240 &&
+      data.passThresholdPercent is int &&
+      data.passThresholdPercent >= 40 &&
+      data.passThresholdPercent <= 90 &&
+      data.isWeeklyMock is bool &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncementDepartment(deptId) {
+      return deptId == 'ALL' || (
+        isValidId(deptId) &&
+        exists(/databases/$(database)/documents/departments/$(deptId))
+      );
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+        'id', 'title', 'message', 'departmentId', 'createdBy', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'title', 'message', 'departmentId', 'departmentName',
+        'createdBy', 'createdAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidString(data.title, 2, 180) &&
+      isValidString(data.message, 5, 1500) &&
+      isValidAnnouncementDepartment(data.departmentId) &&
+      isOptionalString(data, 'departmentName', 120) &&
+      isValidString(data.createdBy, 2, 160) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidSupportRequest(data) {
+      return data.keys().hasAll([
+        'id', 'name', 'email', 'subject', 'message', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'studentId', 'name', 'email', 'departmentName', 'subject',
+        'message', 'status', 'adminReply', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isOptionalString(data, 'studentId', 128) &&
+      isValidString(data.name, 2, 120) &&
+      isValidString(data.email, 5, 160) &&
+      isOptionalString(data, 'departmentName', 120) &&
+      isValidString(data.subject, 3, 200) &&
+      isValidString(data.message, 5, 2000) &&
+      data.status in ['open', 'in_review', 'resolved'] &&
+      isOptionalString(data, 'adminReply', 2000) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks
+    // -------------------------------------------------------------------------
+
+    match /students/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      // REGISTRATION:
+      // Only a signed-in user with a verified Firebase email may create
+      // their own student profile. The profile email must match the
+      // verified Firebase Authentication email.
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.size() >= 5 &&
+        isValidStudent(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email is string &&
+        incoming().email.lower() == request.auth.token.email.lower() &&
+        incoming().subscriptionStatus == 'none' &&
+        (!('subscribedDepartmentId' in incoming()) || incoming().subscribedDepartmentId == null) &&
+        (!('subscribedDepartmentName' in incoming()) || incoming().subscribedDepartmentName == null) &&
+        (!('subscriptionActivatedAt' in incoming()) || incoming().subscriptionActivatedAt == null) &&
+        (!('emailVerified' in incoming()) || incoming().emailVerified == false) &&
+        incoming().studyStreak == 1 &&
+        incoming().weakQuestionIds.size() == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/departments/$(incoming().departmentId));
+
+      // Subscription activations, suspensions, department switches, weakQuestionIds,
+      // and studyStreak are strictly managed by trusted backend Admin SDK operations.
+      allow update: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidStudent(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().studentCode == existing().studentCode &&
+        incoming().departmentId == existing().departmentId &&
+        incoming().departmentName == existing().departmentName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'phone', 'university', 'college', 'graduationYear',
+            'dailyGoalQuestions', 'bookmarkedQuestionIds',
+            'leaderboardOptIn', 'updatedAt'
+          ]) ||
+          (
+            existing().subscriptionStatus in ['none', 'rejected'] &&
+            incoming().subscriptionStatus == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'subscriptionStatus', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // Administrator role registry is provisioned/modified strictly by trusted backend Admin SDK
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(configId) &&
+        isAdmin() &&
+        isValidPaymentConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isValidId(departmentId);
+      allow list: if true;
+      allow create, update: if isValidId(departmentId) &&
+        isAdmin() &&
+        isValidDepartment(incoming()) &&
+        incoming().id == departmentId &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(departmentId) && isAdmin();
+    }
+
+    function paymentMatchesStudentProfile(data) {
+      let student = get(/databases/$(database)/documents/students/$(request.auth.uid)).data;
+      return student.subscriptionStatus != 'suspended' &&
+        data.departmentId == student.departmentId &&
+        data.departmentName == student.departmentName &&
+        data.studentName == student.fullName &&
+        data.studentEmail == student.email &&
+        (!('studentCode' in data) || data.studentCode == null || data.studentCode == student.studentCode);
+    }
+
+    function paymentMatchesRefAfter(paymentId, refKey) {
+      let refAfter = getAfter(/databases/$(database)/documents/paymentRefs/$(refKey)).data;
+      return refAfter.refKey == refKey &&
+        refAfter.paymentId == paymentId &&
+        refAfter.studentId == request.auth.uid;
+    }
+
+    function paymentRefMatchesPaymentAfter(refKey, data) {
+      let payAfter = getAfter(/databases/$(database)/documents/payments/$(data.paymentId)).data;
+      return payAfter.id == data.paymentId &&
+        payAfter.studentId == request.auth.uid &&
+        payAfter.refKey == refKey &&
+        payAfter.status == 'pending' &&
+        payAfter.amountEtb == 300;
+    }
+
+    // Payments are created only as pending 300 ETB submissions with required receipt
+    // and atomic /paymentRefs lock. Approval/rejection is backend-only.
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) &&
+        (isAdmin() || (isSignedIn() && existing().studentId == request.auth.uid));
+      allow list: if isAdmin() ||
+        (isSignedIn() && existing().studentId == request.auth.uid);
+
+      allow create: if isValidId(paymentId) &&
+        isSignedIn() &&
+        isValidPayment(incoming()) &&
+        incoming().id == paymentId &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().amountEtb == 300 &&
+        (!('adminNote' in incoming()) || incoming().adminNote == null) &&
+        (!('reviewedBy' in incoming()) || incoming().reviewedBy == null) &&
+        (!('reviewedByUid' in incoming()) || incoming().reviewedByUid == null) &&
+        (!('reviewedAt' in incoming()) || incoming().reviewedAt == null) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/departments/$(incoming().departmentId)) &&
+        get(/databases/$(database)/documents/departments/$(incoming().departmentId)).data.isActive == true &&
+        exists(/databases/$(database)/documents/students/$(request.auth.uid)) &&
+        paymentMatchesStudentProfile(incoming()) &&
+        !exists(/databases/$(database)/documents/paymentRefs/$(incoming().refKey)) &&
+        existsAfter(/databases/$(database)/documents/paymentRefs/$(incoming().refKey)) &&
+        paymentMatchesRefAfter(paymentId, incoming().refKey);
+
+      allow update, delete: if false;
+    }
+
+    match /paymentRefs/{refKey} {
+      allow get: if isValidId(refKey) &&
+        (isAdmin() || (isSignedIn() && existing().studentId == request.auth.uid));
+      allow list: if isAdmin();
+
+      allow create: if isValidId(refKey) &&
+        isSignedIn() &&
+        isValidPaymentRef(incoming()) &&
+        incoming().refKey == refKey &&
+        incoming().studentId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        !exists(/databases/$(database)/documents/paymentRefs/$(refKey)) &&
+        existsAfter(/databases/$(database)/documents/payments/$(incoming().paymentId)) &&
+        paymentRefMatchesPaymentAfter(refKey, incoming());
+
+      allow update, delete: if false;
+    }
+
+    function deptChangeMatchesStudentAndTarget(data) {
+      let student = get(/databases/$(database)/documents/students/$(request.auth.uid)).data;
+      let targetDept = get(/databases/$(database)/documents/departments/$(data.requestedDepartmentId)).data;
+      return student.subscriptionStatus != 'suspended' &&
+        data.currentDepartmentId == student.departmentId &&
+        data.studentName == student.fullName &&
+        data.studentEmail == student.email &&
+        targetDept.isActive == true;
+    }
+
+    // Department change reviews happen strictly through trusted backend Admin SDK transactions.
+    match /departmentChangeRequests/{requestId} {
+      allow get: if isValidId(requestId) &&
+        (isAdmin() || (isSignedIn() && existing().studentId == request.auth.uid));
+      allow list: if isAdmin() ||
+        (isSignedIn() && existing().studentId == request.auth.uid);
+
+      allow create: if isValidId(requestId) &&
+        isSignedIn() &&
+        isValidDeptChangeRequest(incoming()) &&
+        incoming().id == requestId &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        (!('adminNote' in incoming()) || incoming().adminNote == null) &&
+        (!('reviewedBy' in incoming()) || incoming().reviewedBy == null) &&
+        (!('reviewedByUid' in incoming()) || incoming().reviewedByUid == null) &&
+        (!('reviewedAt' in incoming()) || incoming().reviewedAt == null) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/students/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/departments/$(incoming().requestedDepartmentId)) &&
+        deptChangeMatchesStudentAndTarget(incoming());
+
+      allow update, delete: if false;
+    }
+
+    match /studyMaterials/{materialId} {
+      allow get: if isValidId(materialId) &&
+        (isAdmin() || isActiveSubscriberFor(existing().departmentId));
+      allow list: if isAdmin() ||
+        isActiveSubscriberFor(existing().departmentId);
+
+      allow create: if isValidId(materialId) &&
+        isAdmin() &&
+        isValidStudyMaterial(incoming()) &&
+        incoming().id == materialId &&
+        exists(/databases/$(database)/documents/departments/$(incoming().departmentId)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(materialId) &&
+        isAdmin() &&
+        isValidStudyMaterial(incoming()) &&
+        incoming().id == existing().id &&
+        exists(/databases/$(database)/documents/departments/$(incoming().departmentId)) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(materialId) && isAdmin();
+    }
+
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId) &&
+        (
+          isAdmin() ||
+          existing().isDemoSample == true ||
+          isActiveSubscriberFor(existing().departmentId)
+        );
+
+      allow list: if isAdmin() ||
+        existing().isDemoSample == true ||
+        isActiveSubscriberFor(existing().departmentId);
+
+      allow create: if isValidId(questionId) &&
+        isAdmin() &&
+        isValidQuestion(incoming()) &&
+        incoming().id == questionId &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(questionId) &&
+        isAdmin() &&
+        isValidQuestion(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isValidId(questionId) && isAdmin();
+    }
+
+    // Answer keys, rationales, and explanations for paid questions (server/admin only)
+    match /questionKeys/{questionId} {
+      allow get, list: if isValidId(questionId) && isAdmin();
+
+      allow create: if isValidId(questionId) &&
+        isAdmin() &&
+        isValidQuestionKey(incoming()) &&
+        incoming().id == questionId &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(questionId) &&
+        isAdmin() &&
+        isValidQuestionKey(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isValidId(questionId) && isAdmin();
+    }
+
+    match /mockExams/{examId} {
+      allow get: if isValidId(examId) &&
+        (isAdmin() || isActiveSubscriberFor(existing().departmentId));
+      allow list: if isAdmin() ||
+        isActiveSubscriberFor(existing().departmentId);
+
+      allow create: if isValidId(examId) &&
+        isAdmin() &&
+        isValidMockExam(incoming()) &&
+        incoming().id == examId &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(examId) &&
+        isAdmin() &&
+        isValidMockExam(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isValidId(examId) && isAdmin();
+    }
+
+    // Exam attempts are written exclusively by trusted backend Admin SDK grading endpoints.
+    match /examAttempts/{attemptId} {
+      allow get: if isValidId(attemptId) &&
+        (isAdmin() || (isSignedIn() && existing().studentId == request.auth.uid));
+      allow list: if isAdmin() ||
+        (isSignedIn() && existing().studentId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Leaderboard entries are calculated strictly by trusted backend Admin SDK.
+    match /leaderboard/{uid} {
+      allow get: if isValidId(uid) &&
+        isSignedIn() &&
+        (isAdmin() || existing().optIn == true || existing().uid == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+        (isAdmin() || existing().optIn == true || existing().uid == request.auth.uid);
+
+      allow create, update, delete: if false;
+    }
+
+    // Notifications: created exclusively by trusted backend Admin SDK.
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) &&
+        (isAdmin() || (isSignedIn() && existing().recipientUid == request.auth.uid));
+
+      allow list: if isAdmin() ||
+        (isSignedIn() && existing().recipientUid == request.auth.uid);
+
+      allow create: if false;
+
+      allow update: if isValidId(notificationId) &&
+        isSignedIn() &&
+        existing().recipientUid == request.auth.uid &&
+        existing().read == false &&
+        incoming().read == true &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // Announcements: students read global ('ALL') and their active subscribed department only.
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) &&
+        (
+          isAdmin() ||
+          (isSignedIn() && (
+            existing().departmentId == 'ALL' ||
+            isActiveSubscriberFor(existing().departmentId)
+          ))
+        );
+
+      allow list: if isAdmin() ||
+        (
+          isSignedIn() && (
+            existing().departmentId == 'ALL' ||
+            isActiveSubscriberFor(existing().departmentId)
+          )
+        );
+
+      allow create: if isValidId(announcementId) &&
+        isAdmin() &&
+        isValidAnnouncement(incoming()) &&
+        incoming().id == announcementId &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(announcementId) &&
+        isAdmin() &&
+        isValidAnnouncement(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /supportRequests/{requestId} {
+      allow get: if isValidId(requestId) &&
+        (isAdmin() || (isSignedIn() && existing().studentId == request.auth.uid));
+
+      allow list: if isAdmin() ||
+        (isSignedIn() && existing().studentId == request.auth.uid);
+
+      allow create: if isValidId(requestId) &&
+        isSignedIn() &&
+        isValidSupportRequest(incoming()) &&
+        incoming().id == requestId &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'open' &&
+        (!('adminReply' in incoming()) || incoming().adminReply == null) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(requestId) &&
+        isAdmin() &&
+        isValidSupportRequest(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminReply', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+  }
+}

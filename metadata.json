@@ -1,0 +1,6 @@
+{
+  "name": "ETHIO EXIT PREP",
+  "description": "Ethiopian University Exit Examination Preparation Platform — Prepare Smart. Practice More. Pass with Confidence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
